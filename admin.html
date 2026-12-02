@@ -56,13 +56,125 @@ async function entrar(){
  mostrarPanel();
 }
 
+
 async function mostrarPanel(){
  const {data}=await db.auth.getSession();
  if(!data.session)return;
+
  document.getElementById("acceso").hidden=true;
- document.getElementById("panel").hidden=false;
+ const panel=document.getElementById("panel");
+ panel.hidden=false;
+
+ if(!document.getElementById("gestionBloqueos")){
+   panel.insertAdjacentHTML("afterbegin", `
+     <section id="gestionBloqueos" style="background:#171d1a;padding:20px;border-radius:14px;margin-bottom:24px;color:white">
+       <h2>🔒 Bloquear horarios</h2>
+       <p>Reservá horarios para uso privado, mantenimiento o turnos fijos.</p>
+
+       <label>Fecha</label><br>
+       <input type="date" id="fechaBloqueo"><br><br>
+
+       <label>Horario</label><br>
+       <input type="time" id="horaBloqueo"><br><br>
+
+       <label>Motivo</label><br>
+       <input type="text" id="motivoBloqueo" placeholder="Ej: Uso privado"><br><br>
+
+       <button onclick="bloquearHorario()">Bloquear horario</button>
+       <p id="mensajeBloqueo"></p>
+
+       <hr>
+       <h3>Horarios bloqueados</h3>
+       <div id="listaBloqueos">Cargando...</div>
+     </section>
+   `);
+ }
+
  cargarReservas();
+ cargarBloqueos();
 }
+
+async function bloquearHorario(){
+ const fecha=document.getElementById("fechaBloqueo").value;
+ const hora=document.getElementById("horaBloqueo").value;
+ const motivo=document.getElementById("motivoBloqueo").value.trim() || "Uso privado";
+ const mensaje=document.getElementById("mensajeBloqueo");
+
+ if(!fecha || !hora){
+   mensaje.textContent="Elegí una fecha y un horario.";
+   return;
+ }
+
+ const {error}=await db.rpc("bloquear_horario",{
+   p_fecha:fecha,
+   p_hora:hora,
+   p_motivo:motivo
+ });
+
+ if(error){
+   mensaje.textContent="Error: "+error.message;
+   return;
+ }
+
+ mensaje.textContent="¡Horario bloqueado correctamente!";
+ cargarBloqueos();
+}
+
+async function cargarBloqueos(){
+ const lista=document.getElementById("listaBloqueos");
+ if(!lista)return;
+
+ const {data,error}=await db.rpc("listar_bloqueos",{
+   p_desde:null,
+   p_hasta:null
+ });
+
+ if(error){
+   lista.textContent="Error al cargar bloqueos: "+error.message;
+   return;
+ }
+
+ lista.innerHTML="";
+
+ if(!data || data.length===0){
+   lista.textContent="No hay horarios bloqueados.";
+   return;
+ }
+
+ data.forEach(b=>{
+   const fila=document.createElement("div");
+   fila.style.cssText="padding:12px;margin:8px 0;background:#26312b;border-radius:8px";
+
+   const texto=document.createElement("span");
+   texto.textContent=b.booking_date+" - "+b.start_time.slice(0,5)+" - "+b.reason+" ";
+
+   const boton=document.createElement("button");
+   boton.textContent="Liberar";
+   boton.onclick=()=>liberarHorario(b.booking_date,b.start_time);
+
+   fila.appendChild(texto);
+   fila.appendChild(boton);
+   lista.appendChild(fila);
+ });
+}
+
+async function liberarHorario(fecha,hora){
+ if(!confirm("¿Querés liberar este horario?"))return;
+
+ const {error}=await db.rpc("liberar_horario",{
+   p_fecha:fecha,
+   p_hora:hora
+ });
+
+ if(error){
+   alert("Error: "+error.message);
+   return;
+ }
+
+ alert("Horario liberado correctamente.");
+ cargarBloqueos();
+}
+
 
 async function cargarReservas(){
  const mensaje=document.getElementById("mensaje");
