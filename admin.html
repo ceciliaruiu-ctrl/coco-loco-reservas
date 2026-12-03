@@ -88,11 +88,147 @@ async function mostrarPanel(){
        <div id="listaBloqueos">Cargando...</div>
      </section>
    `);
+ agregarSeccionFijos(); 
  }
-
+ 
  cargarReservas();
  cargarBloqueos();
 }
+ 
+function agregarSeccionFijos(){
+ const panel=document.getElementById("panel");
+ if(document.getElementById("gestionFijos"))return;
+
+ panel.insertAdjacentHTML("beforeend", `
+  <section id="gestionFijos" style="background:#171d1a;color:white;padding:20px;border-radius:14px;margin-top:24px">
+   <h2>📅 Turnos fijos semanales</h2>
+   <p>Creá horarios que se repitan todas las semanas.</p>
+
+   <label>Día de la semana</label><br>
+   <select id="fijoDia">
+    <option value="1">Lunes</option>
+    <option value="2">Martes</option>
+    <option value="3">Miércoles</option>
+    <option value="4">Jueves</option>
+    <option value="5">Viernes</option>
+    <option value="6">Sábado</option>
+    <option value="0">Domingo</option>
+   </select><br><br>
+
+   <label>Horario</label><br>
+   <input type="time" id="fijoHora"><br><br>
+
+   <label>Desde qué fecha</label><br>
+   <input type="date" id="fijoDesde"><br><br>
+
+   <label>Hasta qué fecha (opcional)</label><br>
+   <input type="date" id="fijoHasta"><br><br>
+
+   <label>Motivo o cliente</label><br>
+   <input type="text" id="fijoMotivo" placeholder="Ej: Cliente fijo"><br><br>
+
+   <button onclick="crearFijo()">Guardar turno fijo</button>
+   <p id="mensajeFijo"></p>
+
+   <hr>
+   <h3>Turnos fijos registrados</h3>
+   <div id="listaFijos">Cargando...</div>
+  </section>
+ `);
+
+ cargarFijos();
+}
+
+async function crearFijo(){
+ const dia=Number(document.getElementById("fijoDia").value);
+ const hora=document.getElementById("fijoHora").value;
+ const desde=document.getElementById("fijoDesde").value;
+ const hasta=document.getElementById("fijoHasta").value || null;
+ const motivo=document.getElementById("fijoMotivo").value.trim() || "Turno fijo";
+ const mensaje=document.getElementById("mensajeFijo");
+
+ if(!hora || !desde){
+  mensaje.textContent="Completá el horario y la fecha de inicio.";
+  return;
+ }
+
+ const {error}=await db.rpc("crear_bloqueo_fijo",{
+  p_dia:dia,
+  p_hora:hora,
+  p_desde:desde,
+  p_hasta:hasta,
+  p_motivo:motivo
+ });
+
+ if(error){
+  mensaje.textContent="Error: "+error.message;
+  return;
+ }
+
+ mensaje.textContent="¡Turno fijo guardado correctamente!";
+ cargarFijos();
+}
+
+async function cargarFijos(){
+ const lista=document.getElementById("listaFijos");
+ if(!lista)return;
+
+ const {data,error}=await db.rpc("listar_bloqueos_fijos");
+
+ if(error){
+  lista.textContent="Error al cargar: "+error.message;
+  return;
+ }
+
+ lista.innerHTML="";
+
+ if(!data || data.length===0){
+  lista.textContent="Todavía no hay turnos fijos.";
+  return;
+ }
+
+ const dias=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+ data.forEach(f=>{
+  const fila=document.createElement("div");
+  fila.style.cssText="padding:12px;margin:8px 0;background:#26312b;border-radius:8px";
+
+  const texto=document.createElement("span");
+  texto.textContent=dias[f.weekday]+" - "+f.start_time.slice(0,5)+" - "+f.reason+
+   " - Desde "+f.starts_on+
+   (f.ends_on ? " hasta "+f.ends_on : " - Sin fecha de finalización")+
+   (f.active ? " - ACTIVO" : " - INACTIVO");
+
+  fila.appendChild(texto);
+
+  if(f.active){
+   const boton=document.createElement("button");
+   boton.textContent="Desactivar";
+   boton.style.marginLeft="10px";
+   boton.onclick=()=>desactivarFijo(f.id);
+   fila.appendChild(boton);
+  }
+
+  lista.appendChild(fila);
+ });
+}
+
+async function desactivarFijo(id){
+ if(!confirm("¿Querés desactivar este turno fijo?"))return;
+
+ const {error}=await db.rpc("desactivar_bloqueo_fijo",{
+  p_id:id
+ });
+
+ if(error){
+  alert("Error: "+error.message);
+  return;
+ }
+
+ alert("Turno fijo desactivado.");
+ cargarFijos();
+}
+
 
 async function bloquearHorario(){
  const fecha=document.getElementById("fechaBloqueo").value;
