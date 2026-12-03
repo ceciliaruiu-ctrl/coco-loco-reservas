@@ -90,7 +90,7 @@ async function mostrarPanel(){
    `);
  agregarSeccionFijos(); 
  }
- 
+ agregarSeccionClientesFijos();
  cargarReservas();
  cargarBloqueos();
 }
@@ -362,6 +362,145 @@ async function salir(){
 }
 
 mostrarPanel();
+ 
+function agregarSeccionClientesFijos(){
+ const panel=document.getElementById("panel");
+ if(document.getElementById("gestionClientesFijos"))return;
+
+ panel.insertAdjacentHTML("beforeend", `
+ <section id="gestionClientesFijos" style="margin-top:25px;padding:18px;background:#171717;border:1px solid #333;border-radius:12px;color:white">
+  <h2>Turnos fijos de clientes</h2>
+  <p>Asigná un día y horario semanal a cada cliente.</p>
+
+  <label>Nombre del cliente</label>
+  <input id="cfNombre" type="text" placeholder="Nombre y apellido" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+
+  <label>Teléfono</label>
+  <input id="cfTelefono" type="tel" placeholder="Teléfono" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+
+  <label>Día de la semana</label>
+  <select id="cfDia" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+   <option value="1">Lunes</option>
+   <option value="2">Martes</option>
+   <option value="3">Miércoles</option>
+   <option value="4">Jueves</option>
+   <option value="5">Viernes</option>
+   <option value="6">Sábado</option>
+   <option value="0">Domingo</option>
+  </select>
+
+  <label>Horario</label>
+  <select id="cfHora" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+   ${["14","15","16","17","18","19","20","21","22","23"].map(h=>`<option value="${h}:00">${h}:00</option>`).join("")}
+   <option value="00:00">00:00</option>
+  </select>
+
+  <label>Desde</label>
+  <input id="cfDesde" type="date" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+
+  <label>Hasta (opcional)</label>
+  <input id="cfHasta" type="date" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+
+  <label>Notas (opcional)</label>
+  <input id="cfNotas" type="text" placeholder="Ej. paga semanalmente" style="display:block;width:100%;padding:12px;margin:6px 0 12px">
+
+  <button onclick="crearTurnoCliente()" style="padding:13px;background:#b7ed35;color:#111;border:0;border-radius:8px;font-weight:bold;width:100%">
+   Guardar turno fijo
+  </button>
+
+  <p id="cfMensaje"></p>
+  <hr>
+  <h3>Clientes con turnos fijos</h3>
+  <button onclick="cargarTurnosClientes()" style="padding:10px;margin-bottom:12px">Actualizar lista</button>
+  <div id="cfLista"></div>
+ </section>
+ `);
+
+ cargarTurnosClientes();
+}
+
+async function crearTurnoCliente(){
+ const mensaje=document.getElementById("cfMensaje");
+ mensaje.textContent="Guardando turno...";
+
+ const {data,error}=await db.rpc("crear_turno_cliente",{
+  p_nombre:document.getElementById("cfNombre").value,
+  p_telefono:document.getElementById("cfTelefono").value,
+  p_dia:Number(document.getElementById("cfDia").value),
+  p_hora:document.getElementById("cfHora").value,
+  p_desde:document.getElementById("cfDesde").value,
+  p_hasta:document.getElementById("cfHasta").value || null,
+  p_notas:document.getElementById("cfNotas").value || null
+ });
+
+ if(error){
+  mensaje.textContent="Error: "+error.message;
+  return;
+ }
+
+ mensaje.textContent="¡Turno fijo guardado correctamente!";
+ document.getElementById("cfNombre").value="";
+ document.getElementById("cfTelefono").value="";
+ document.getElementById("cfDesde").value="";
+ document.getElementById("cfHasta").value="";
+ document.getElementById("cfNotas").value="";
+
+ cargarTurnosClientes();
+}
+
+async function cargarTurnosClientes(){
+ const lista=document.getElementById("cfLista");
+ if(!lista)return;
+
+ lista.textContent="Cargando turnos...";
+
+ const {data,error}=await db.rpc("listar_turnos_clientes");
+
+ if(error){
+  lista.textContent="Error: "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  lista.textContent="Todavía no hay turnos fijos registrados.";
+  return;
+ }
+
+ const dias=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+ let html="<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'><thead><tr><th>Cliente</th><th>Día</th><th>Hora</th><th>Desde</th><th>Hasta</th><th>Acción</th></tr></thead><tbody>";
+
+ data.forEach(t=>{
+  html+=`<tr>
+   <td>${escapar(t.customer_name)}<br>${escapar(t.customer_phone)}</td>
+   <td>${dias[Number(t.weekday)]}</td>
+   <td>${escapar(String(t.start_time).slice(0,5))}</td>
+   <td>${escapar(t.starts_on)}</td>
+   <td>${t.ends_on ? escapar(t.ends_on) : "Sin fecha"}</td>
+   <td>${t.active ? `<button onclick="desactivarTurnoCliente('${escapar(t.id)}')">Desactivar</button>` : "Inactivo"}</td>
+  </tr>`;
+ });
+
+ html+="</tbody></table></div>";
+ lista.innerHTML=html;
+}
+
+async function desactivarTurnoCliente(id){
+ if(!confirm("¿Querés desactivar este turno fijo?"))return;
+
+ const {error}=await db.rpc("cancelar_turno_cliente",{
+  p_id:id
+ });
+
+ if(error){
+  alert("Error: "+error.message);
+  return;
+ }
+
+ alert("Turno fijo desactivado.");
+ cargarTurnosClientes();
+}
+
 </script>
 </body>
 </html>
