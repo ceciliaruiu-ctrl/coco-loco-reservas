@@ -546,7 +546,12 @@ function agregarSeccionCaja(){
   <h3>Movimientos de hoy</h3>
   <button onclick="cargarCaja()" style="padding:10px;margin-bottom:10px">Actualizar caja</button>
   <div id="cajaMovimientos"></div>
-
+<hr>
+<h3>Historial de cajas</h3>
+<button onclick="cargarHistorialCajas()" style="padding:10px;margin-bottom:10px">
+ Consultar historial
+</button>
+<div id="cajaHistorial"></div>
   <hr>
   <h3>Cerrar caja</h3>
   <input id="cajaContado" type="number" min="0" placeholder="Efectivo contado al cierre" style="padding:12px;width:100%;margin-bottom:10px">
@@ -695,6 +700,45 @@ async function cerrarCaja(){
  resultado.textContent="Caja cerrada. Efectivo esperado: $"+Number(r.efectivo_esperado).toLocaleString("es-AR")+". Contado: $"+Number(r.efectivo_contado).toLocaleString("es-AR")+". Diferencia: $"+Number(r.diferencia).toLocaleString("es-AR");
 
  cargarCaja();
+}
+
+async function cargarHistorialCajas(){
+ const contenedor=document.getElementById("cajaHistorial");
+ if(!contenedor)return;
+
+ contenedor.textContent="Consultando historial...";
+
+ const {data,error}=await db.rpc("historial_cajas");
+
+ if(error){
+  contenedor.textContent="Error: "+error.message;
+  return;
+ }
+
+ if(!data || data.length===0){
+  contenedor.textContent="Todavía no hay cajas registradas.";
+  return;
+ }
+
+ let html="<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'><thead><tr><th>Fecha</th><th>Estado</th><th>Inicial</th><th>Ingresos</th><th>Gastos</th><th>Esperado</th><th>Final</th><th>Diferencia</th></tr></thead><tbody>";
+
+ data.forEach(c=>{
+  const pesos=n=>n===null||n===undefined?"—":"$"+Number(n).toLocaleString("es-AR");
+
+  html+=`<tr>
+   <td>${escapar(c.fecha)}</td>
+   <td>${c.estado==="open"?"Abierta":"Cerrada"}</td>
+   <td>${pesos(c.efectivo_inicial)}</td>
+   <td>${pesos(c.total_ingresos)}</td>
+   <td>${pesos(c.total_gastos)}</td>
+   <td>${pesos(c.efectivo_esperado)}</td>
+   <td>${pesos(c.efectivo_final)}</td>
+   <td>${pesos(c.diferencia)}</td>
+  </tr>`;
+ });
+
+ html+="</tbody></table></div>";
+ contenedor.innerHTML=html;
 }
 
 </script>
