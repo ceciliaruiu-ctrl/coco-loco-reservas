@@ -519,7 +519,16 @@ function agregarSeccionCaja(){
   </div>
 
   <hr>
-
+<div id="cajaEditarApertura" style="margin-top:15px">
+ <h3>Modificar efectivo inicial</h3>
+ <input id="cajaNuevoInicial" type="number" min="0"
+ placeholder="Nuevo efectivo inicial"
+ style="padding:12px;width:100%;margin-bottom:10px">
+ <button onclick="modificarAperturaCaja()" style="padding:12px;width:100%">
+ Guardar corrección
+ </button>
+ <p id="cajaEditarMensaje"></p>
+</div>
   <h3>Registrar ingreso o gasto</h3>
   <select id="cajaTipo" style="padding:12px;width:100%;margin-bottom:10px">
    <option value="income">Ingreso</option>
@@ -645,10 +654,13 @@ const cajas=datosCaja && datosCaja.length ? datosCaja[0] : null;
   estado.textContent="La caja de hoy todavía no está abierta.";
   apertura.style.display="block";
   document.getElementById("cajaMovimientos").innerHTML="";
+  document.getElementById("cajaEditarApertura").style.display="none";
   return;
  }
 
  apertura.style.display="none";
+ document.getElementById("cajaEditarApertura").style.display=
+ cajas.status==="open"?"block":"none";
  estado.textContent="Fecha: "+cajas.business_date+" | Estado: "+(cajas.status==="open"?"ABIERTA":"CERRADA")+" | Efectivo inicial: $"+Number(cajas.opening_cash).toLocaleString("es-AR");
 
  const movimientos=data||[];
@@ -739,6 +751,29 @@ async function cargarHistorialCajas(){
 
  html+="</tbody></table></div>";
  contenedor.innerHTML=html;
+}
+
+async function modificarAperturaCaja(){
+ const monto=Number(document.getElementById("cajaNuevoInicial").value);
+ const mensaje=document.getElementById("cajaEditarMensaje");
+
+ if(!Number.isInteger(monto)||monto<0){
+  mensaje.textContent="Ingresá un monto válido.";
+  return;
+ }
+
+ const {error}=await db.rpc("modificar_apertura_caja",{
+  p_nuevo_monto:monto
+ });
+
+ if(error){
+  mensaje.textContent="Error: "+error.message;
+  return;
+ }
+
+ mensaje.textContent="Efectivo inicial corregido correctamente.";
+ document.getElementById("cajaNuevoInicial").value="";
+ cargarCaja();
 }
 
 </script>
