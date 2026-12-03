@@ -329,43 +329,110 @@ async function liberarHorario(fecha,hora){
 }
 
 
+
 async function cargarReservas(){
  const mensaje=document.getElementById("mensaje");
  const resultados=document.getElementById("resultados");
+
  mensaje.textContent="Buscando reservas...";
  resultados.innerHTML="";
+
  const desde=document.getElementById("desde").value || null;
  const hasta=document.getElementById("hasta").value || null;
+
  const {data,error}=await db.rpc("listar_reservas",{
   p_desde:desde,
   p_hasta:hasta
  });
+
  if(error){
   mensaje.textContent="Error al cargar reservas: "+error.message;
   return;
  }
+
  if(!data || data.length===0){
   mensaje.textContent="No hay reservas para mostrar en ese período.";
   return;
  }
+
  mensaje.textContent="Reservas encontradas: "+data.length;
+
  const columnas=Object.keys(data[0]);
  let html="<table><thead><tr>";
+
  columnas.forEach(c=>html+="<th>"+escapar(c)+"</th>");
- html+="</tr></thead><tbody>";
+ html+="<th>ACCIONES</th></tr></thead><tbody>";
+
  data.forEach(f=>{
   html+="<tr>";
+
   columnas.forEach(c=>{
    let valor=f[c];
    if(valor===null || valor===undefined)valor="";
    else if(typeof valor==="object")valor=JSON.stringify(valor);
+
    html+="<td><pre>"+escapar(String(valor))+"</pre></td>";
   });
-  html+="</tr>";
+
+  html+="<td>";
+
+  if(String(f.estado).toLowerCase()==="pendiente"){
+   html+=`
+    <button onclick="confirmarReserva('${f.reserva_id}',true,false)">
+     CONFIRMAR CON SEÑA
+    </button>
+    <button onclick="confirmarReserva('${f.reserva_id}',false,true)">
+     CONFIRMAR SIN SEÑA
+    </button>
+    <button onclick="cancelarReserva('${f.reserva_id}')">
+     CANCELAR
+    </button>
+   `;
+  }else{
+   html+="Sin acciones disponibles";
+  }
+
+  html+="</td></tr>";
  });
+
  html+="</tbody></table>";
  resultados.innerHTML=html;
 }
+
+async function confirmarReserva(id,conSena,sinSena){
+ if(!confirm("¿Querés confirmar esta reserva?"))return;
+
+ const {error}=await db.rpc("confirmar_reserva",{
+  p_reserva_id:id,
+  p_pago_verificado:conSena,
+  p_sin_sena:sinSena
+ });
+
+ if(error){
+  alert("No se pudo confirmar: "+error.message);
+  return;
+ }
+
+ alert("¡Reserva confirmada!");
+ cargarReservas();
+}
+
+async function cancelarReserva(id){
+ if(!confirm("¿Seguro que querés cancelar esta reserva?"))return;
+
+ const {error}=await db.rpc("cancelar_reserva",{
+  p_reserva_id:id
+ });
+
+ if(error){
+  alert("No se pudo cancelar: "+error.message);
+  return;
+ }
+
+ alert("Reserva cancelada correctamente.");
+ cargarReservas();
+}
+
 
 function escapar(s){
  return String(s).replace(/[&<>"']/g,c=>({
