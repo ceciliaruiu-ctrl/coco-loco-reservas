@@ -375,8 +375,9 @@ async function cargarReservas(){
   });
 
   html+="<td>";
+const estado=String(f.estado || "").toLowerCase().trim();
 
-  if(String(f.estado).toLowerCase()==="pendiente"){
+if(estado==="pendiente" || estado==="pending"){
    html+=`
     <button onclick="confirmarReserva('${f.reserva_id}',true,false)">
      CONFIRMAR CON SEÑA
