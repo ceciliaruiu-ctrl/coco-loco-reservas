@@ -46,12 +46,30 @@ const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 
 async function entrar(){
- const mensaje=document.getElementById("mensajeAcceso");
- const boton=document.querySelector("#acceso button");
+  alert("Estoy intentando iniciar sesión");
 
- mensaje.style.color="#ffaaaa";
- mensaje.textContent="Verificando acceso...";
- boton.disabled=true;
+  try {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    const {data, error} = await db.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
+
+    if(error){
+      alert("ERROR DE SUPABASE: " + error.message);
+      return;
+    }
+
+    alert("¡Inicio de sesión correcto!");
+
+    await mostrarPanel();
+
+  } catch(error) {
+    alert("ERROR DEL SISTEMA: " + error.message);
+  }
+}
 
  try {
   const email=document.getElementById("email").value.trim();
