@@ -91,6 +91,7 @@ async function mostrarPanel(){
  agregarSeccionFijos(); 
  }
  agregarSeccionClientesFijos();
+ agregarSeccionCaja();
  cargarReservas();
  cargarBloqueos();
 }
@@ -499,6 +500,203 @@ async function desactivarTurnoCliente(id){
 
  alert("Turno fijo desactivado.");
  cargarTurnosClientes();
+}
+
+function agregarSeccionCaja(){
+ const panel=document.getElementById("panel");
+ if(document.getElementById("gestionCaja"))return;
+
+ panel.insertAdjacentHTML("beforeend",`
+ <section id="gestionCaja" style="margin-top:25px;padding:18px;background:#171717;border:1px solid #333;border-radius:12px;color:white">
+  <h2>💰 Caja diaria</h2>
+
+  <div id="cajaEstado">Consultando caja...</div>
+
+  <div id="cajaApertura" style="margin-top:15px">
+   <h3>Abrir caja</h3>
+   <input id="cajaInicial" type="number" min="0" placeholder="Efectivo inicial" style="padding:12px;width:100%;margin-bottom:10px">
+   <button onclick="abrirCaja()" style="padding:12px;width:100%">Abrir caja</button>
+  </div>
+
+  <hr>
+
+  <h3>Registrar ingreso o gasto</h3>
+  <select id="cajaTipo" style="padding:12px;width:100%;margin-bottom:10px">
+   <option value="income">Ingreso</option>
+   <option value="expense">Gasto</option>
+  </select>
+
+  <input id="cajaCategoria" placeholder="Categoría (ej. Cantina, limpieza)" style="padding:12px;width:100%;margin-bottom:10px">
+
+  <input id="cajaDescripcion" placeholder="Descripción" style="padding:12px;width:100%;margin-bottom:10px">
+
+  <input id="cajaMonto" type="number" min="1" placeholder="Monto en pesos" style="padding:12px;width:100%;margin-bottom:10px">
+
+  <select id="cajaMedio" style="padding:12px;width:100%;margin-bottom:10px">
+   <option value="efectivo">Efectivo</option>
+   <option value="transferencia">Transferencia</option>
+   <option value="mercado_pago">Mercado Pago</option>
+  </select>
+
+  <button onclick="registrarMovimientoCaja()" style="padding:12px;width:100%">Guardar movimiento</button>
+
+  <p id="cajaMensaje"></p>
+
+  <hr>
+  <h3>Movimientos de hoy</h3>
+  <button onclick="cargarCaja()" style="padding:10px;margin-bottom:10px">Actualizar caja</button>
+  <div id="cajaMovimientos"></div>
+
+  <hr>
+  <h3>Cerrar caja</h3>
+  <input id="cajaContado" type="number" min="0" placeholder="Efectivo contado al cierre" style="padding:12px;width:100%;margin-bottom:10px">
+  <input id="cajaNotasCierre" placeholder="Notas del cierre (opcional)" style="padding:12px;width:100%;margin-bottom:10px">
+  <button onclick="cerrarCaja()" style="padding:12px;width:100%;background:#b7ed35;color:#111;font-weight:bold">Cerrar caja</button>
+  <p id="cajaCierreResultado"></p>
+ </section>
+ `);
+
+ cargarCaja();
+}
+
+async function abrirCaja(){
+ const monto=Number(document.getElementById("cajaInicial").value);
+ const mensaje=document.getElementById("cajaMensaje");
+
+ if(!Number.isInteger(monto) || monto<0){
+  mensaje.textContent="Ingresá un efectivo inicial válido.";
+  return;
+ }
+
+ const {data,error}=await db.rpc("abrir_caja",{
+  p_efectivo_inicial:monto,
+  p_notas:null
+ });
+
+ if(error){
+  mensaje.textContent="Error: "+error.message;
+  return;
+ }
+
+ mensaje.textContent="¡Caja abierta correctamente!";
+ document.getElementById("cajaInicial").value="";
+ cargarCaja();
+}
+
+async function registrarMovimientoCaja(){
+ const mensaje=document.getElementById("cajaMensaje");
+ const monto=Number(document.getElementById("cajaMonto").value);
+
+ if(!Number.isInteger(monto) || monto<=0){
+  mensaje.textContent="Ingresá un monto válido.";
+  return;
+ }
+
+ const {data,error}=await db.rpc("registrar_movimiento_caja",{
+  p_tipo:document.getElementById("cajaTipo").value,
+  p_categoria:document.getElementById("cajaCategoria").value,
+  p_descripcion:document.getElementById("cajaDescripcion").value,
+  p_monto:monto,
+  p_medio_pago:document.getElementById("cajaMedio").value
+ });
+
+ if(error){
+  mensaje.textContent="Error: "+error.message;
+  return;
+ }
+
+ mensaje.textContent="Movimiento registrado correctamente.";
+ document.getElementById("cajaCategoria").value="";
+ document.getElementById("cajaDescripcion").value="";
+ document.getElementById("cajaMonto").value="";
+ cargarCaja();
+}
+
+async function cargarCaja(){
+ const estado=document.getElementById("cajaEstado");
+ if(!estado)return;
+
+ const {data,error}=await db.rpc("listar_movimientos_caja");
+
+ if(error){
+  estado.textContent="Error al consultar: "+error.message;
+  return;
+ }
+
+ const {data:sesion}=await db.auth.getSession();
+ if(!sesion.session)return;
+
+ const {data:cajas,error:errorCaja}=await db
+  .from("cash_registers")
+  .select("business_date,opening_cash,status")
+  .eq("business_date",new Date().toLocaleDateString("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}))
+  .maybeSingle();
+
+ if(errorCaja){
+  estado.textContent="Error al consultar estado de caja: "+errorCaja.message;
+  return;
+ }
+
+ const apertura=document.getElementById("cajaApertura");
+ if(!cajas){
+  estado.textContent="La caja de hoy todavía no está abierta.";
+  apertura.style.display="block";
+  document.getElementById("cajaMovimientos").innerHTML="";
+  return;
+ }
+
+ apertura.style.display="none";
+ estado.textContent="Fecha: "+cajas.business_date+" | Estado: "+(cajas.status==="open"?"ABIERTA":"CERRADA")+" | Efectivo inicial: $"+Number(cajas.opening_cash).toLocaleString("es-AR");
+
+ const movimientos=data||[];
+ let ingresos=0,gastos=0;
+ let html="<div style='overflow-x:auto'><table style='width:100%'><tr><th>Tipo</th><th>Categoría</th><th>Monto</th><th>Medio</th></tr>";
+
+ movimientos.forEach(m=>{
+  if(m.tipo==="income")ingresos+=Number(m.monto);
+  else gastos+=Number(m.monto);
+
+  html+=`<tr><td>${m.tipo==="income"?"Ingreso":"Gasto"}</td><td>${escapar(m.categoria)}</td><td>$${Number(m.monto).toLocaleString("es-AR")}</td><td>${escapar(m.medio_pago)}</td></tr>`;
+ });
+
+ html+="</table></div>";
+ html+=`<p>Ingresos: $${ingresos.toLocaleString("es-AR")}</p>`;
+ html+=`<p>Gastos: $${gastos.toLocaleString("es-AR")}</p>`;
+ html+=`<p><strong>Resultado neto: $${(ingresos-gastos).toLocaleString("es-AR")}</strong></p>`;
+
+ document.getElementById("cajaMovimientos").innerHTML=html;
+
+ const botones=document.querySelectorAll("#gestionCaja button");
+ botones.forEach(b=>{
+  if(b.textContent.includes("Guardar movimiento")||b.textContent.includes("Cerrar caja")){
+   b.disabled=cajas.status!=="open";
+  }
+ });
+}
+
+async function cerrarCaja(){
+ const contado=Number(document.getElementById("cajaContado").value);
+ const resultado=document.getElementById("cajaCierreResultado");
+
+ if(!Number.isInteger(contado)||contado<0){
+  resultado.textContent="Ingresá el efectivo contado.";
+  return;
+ }
+
+ const {data,error}=await db.rpc("cerrar_caja",{
+  p_efectivo_contado:contado,
+  p_notas:document.getElementById("cajaNotasCierre").value||null
+ });
+
+ if(error){
+  resultado.textContent="Error: "+error.message;
+  return;
+ }
+
+ const r=data[0];
+ resultado.textContent="Caja cerrada. Efectivo esperado: $"+Number(r.efectivo_esperado).toLocaleString("es-AR")+". Contado: $"+Number(r.efectivo_contado).toLocaleString("es-AR")+". Diferencia: $"+Number(r.diferencia).toLocaleString("es-AR");
+
+ cargarCaja();
 }
 
 </script>
