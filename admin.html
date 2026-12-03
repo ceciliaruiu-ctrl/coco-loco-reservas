@@ -368,7 +368,7 @@ mensaje.textContent="Reservas encontradas: "+reservasActivas.length;
  columnas.forEach(c=>html+="<th>"+escapar(c)+"</th>");
  html+="<th>ACCIONES</th></tr></thead><tbody>";
 
-data.filter(f=>{
+reservasActivas.forEach(f=>{
   const estado=String(f.estado || "").toLowerCase().trim();
   return estado!=="cancelada" && estado!=="cancelado" && estado!=="cancelled";
 }).forEach(f=>{
