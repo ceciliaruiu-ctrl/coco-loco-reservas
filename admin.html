@@ -626,11 +626,9 @@ async function cargarCaja(){
  const {data:sesion}=await db.auth.getSession();
  if(!sesion.session)return;
 
- const {data:cajas,error:errorCaja}=await db
-  .from("cash_registers")
-  .select("business_date,opening_cash,status")
-  .eq("business_date",new Date().toLocaleDateString("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}))
-  .maybeSingle();
+const {data:datosCaja,error:errorCaja}=await db.rpc("estado_caja_hoy");
+
+const cajas=datosCaja && datosCaja.length ? datosCaja[0] : null;
 
  if(errorCaja){
   estado.textContent="Error al consultar estado de caja: "+errorCaja.message;
