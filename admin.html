@@ -355,7 +355,12 @@ async function cargarReservas(){
   return;
  }
 
- mensaje.textContent="Reservas encontradas: "+data.length;
+ const reservasActivas=data.filter(f=>{
+ const estado=String(f.estado || "").toLowerCase().trim();
+ return estado!=="cancelada" && estado!=="cancelado" && estado!=="cancelled";
+});
+
+mensaje.textContent="Reservas encontradas: "+reservasActivas.length;
 
  const columnas=Object.keys(data[0]);
  let html="<table><thead><tr>";
