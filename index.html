@@ -345,6 +345,9 @@ document.getElementById("reservar").onclick=async()=>{
 
   const boton=document.getElementById("reservar");
 
+  // Abrimos WhatsApp desde el clic para evitar que el navegador bloquee la ventana.
+  const ventanaWhatsApp=window.open('about:blank','_blank');
+
   boton.disabled=true;
 
   boton.textContent="PROCESANDO...";
@@ -368,6 +371,8 @@ document.getElementById("reservar").onclick=async()=>{
   boton.textContent="SOLICITAR RESERVA";
 
   if(error){
+
+    if(ventanaWhatsApp) ventanaWhatsApp.close();
 
     alert(error.message.includes("ocupados")
 
@@ -409,23 +414,27 @@ document.getElementById("reservar").onclick=async()=>{
 
   const mensaje=
 
-    "Hola Coco Loco. Quiero enviar el comprobante de mi reserva.%0A"+
+    "Hola Coco Loco. Acabo de generar una reserva y voy a enviar el comprobante de la seña.\n"+
 
-    "Reserva: "+reserva.reserva_id+"%0A"+
+    "Reserva: "+reserva.reserva_id+"\n"+
 
-    "Nombre: "+encodeURIComponent(nombre)+"%0A"+
+    "Nombre: "+nombre+"\n"+
 
-    "Fecha: "+fecha.value+"%0A"+
+    "Fecha: "+fecha.value+"\n"+
 
-    "Horarios: "+lista.join(", ")+"%0A"+
+    "Horarios: "+lista.join(", ")+"\n"+
 
-    "Total: "+dinero(total)+"%0A"+
+    "Total: "+dinero(total)+"\n"+
 
     "Seña: "+dinero(sena);
 
-  document.getElementById("whatsapp").href=
+  const enlaceWhatsApp="https://wa.me/5493815438863?text="+encodeURIComponent(mensaje);
 
-    "https://wa.me/5493815438863?text="+mensaje;
+  document.getElementById('whatsapp').href=enlaceWhatsApp;
+
+  if(ventanaWhatsApp){
+    ventanaWhatsApp.location.href=enlaceWhatsApp;
+  }
 
   document.getElementById("resultado").classList.remove("hidden");
 
@@ -442,3 +451,6 @@ cargarHorarios();
 </body>
 
 </html>
+
+
+
