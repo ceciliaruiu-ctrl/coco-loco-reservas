@@ -410,24 +410,15 @@ document.getElementById("reservar").onclick=async()=>{
 
     "Realizá el pago de la seña al alias:<br><strong>"+alias+"</strong><br><br>"+
 
-    "Tu horario queda retenido por 15 minutos. Enviá el comprobante para que podamos verificarlo.";
+    "Tu horario queda retenido por 15 minutos. Enviá el comprobante y confirmá el turno por WhatsApp.";
 
   const mensaje=
-
-    "Hola Coco Loco. Acabo de generar una reserva y voy a enviar el comprobante de la seña.\n"+
-
-    "Reserva: "+reserva.reserva_id+"\n"+
-
-    "Nombre: "+nombre+"\n"+
-
-    "Fecha: "+fecha.value+"\n"+
-
-    "Horarios: "+lista.join(", ")+"\n"+
-
-    "Total: "+dinero(total)+"\n"+
-
+    "Hola Coco Loco. Quiero confirmar el turno.\n\n"+
+    "Nombre: "+nombre+"\n\n"+
+    "Fecha: "+fecha.value+"\n\n"+
+    "Horarios: "+lista.join(", ")+"\n\n"+
+    "Total: "+dinero(total)+"\n\n"+
     "Seña: "+dinero(sena);
-
   const enlaceWhatsApp="https://wa.me/5493815438863?text="+encodeURIComponent(mensaje);
 
   document.getElementById('whatsapp').href=enlaceWhatsApp;
@@ -451,6 +442,7 @@ cargarHorarios();
 </body>
 
 </html>
+
 
 
 
