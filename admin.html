@@ -108,6 +108,7 @@ async function mostrarPanel(){
  }
  agregarSeccionClientesFijos();
  agregarSeccionCaja();
+ agregarSeccionStock();
  cargarReservas();
  cargarBloqueos();
 }
@@ -863,6 +864,375 @@ async function modificarAperturaCaja(){
  mensaje.textContent="Efectivo inicial corregido correctamente.";
  document.getElementById("cajaNuevoInicial").value="";
  cargarCaja();
+}
+
+function stockEsc(valor) {
+  return String(valor ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+function stockDinero(valor) {
+  return "$" + Number(valor || 0).toLocaleString("es-AR", {
+    maximumFractionDigits: 2
+  });
+}
+
+function agregarSeccionStock() {
+  if (document.getElementById("gestionStock")) return;
+
+  const panel = document.getElementById("panel");
+
+  panel.insertAdjacentHTML("beforeend", `
+    <section id="gestionStock" style="margin-top:30px;padding:18px;border:1px solid #ccc;border-radius:12px;">
+      <h2>📦 Gestión de stock</h2>
+
+      <h3>Registrar producto</h3>
+      <div style="display:grid;gap:8px;max-width:500px;">
+        <input id="stNombre" placeholder="Nombre del producto">
+        <input id="stCategoria" placeholder="Categoría (bebidas, comida, etc.)">
+        <input id="stCosto" type="number" min="0" step="0.01" placeholder="Costo por unidad">
+        <input id="stVenta" type="number" min="0" step="0.01" placeholder="Precio de venta">
+        <input id="stMinimo" type="number" min="0" step="0.01" placeholder="Stock mínimo">
+        <button onclick="stockCrearProducto()">GUARDAR PRODUCTO</button>
+      </div>
+
+      <hr>
+
+      <h3>Registrar compra / reposición</h3>
+      <div style="display:grid;gap:8px;max-width:500px;">
+        <select id="stCompraProducto"></select>
+        <input id="stCompraCantidad" type="number" min="0.01" step="0.01" placeholder="Cantidad comprada">
+        <input id="stCompraCosto" type="number" min="0" step="0.01" placeholder="Costo por unidad">
+        <input id="stProveedor" placeholder="Proveedor (opcional)">
+        <input id="stNotasCompra" placeholder="Observaciones (opcional)">
+        <button onclick="stockRegistrarCompra()">REGISTRAR COMPRA</button>
+      </div>
+
+      <hr>
+
+      <h3>Registrar venta</h3>
+      <div style="display:grid;gap:8px;max-width:500px;">
+        <input id="stEmpleado" placeholder="Nombre del empleado">
+        <select id="stVentaProducto"></select>
+        <input id="stVentaCantidad" type="number" min="0.01" step="0.01" placeholder="Cantidad vendida">
+        <button onclick="stockRegistrarVenta()">REGISTRAR VENTA</button>
+      </div>
+
+      <hr>
+
+      <h3>Inventario actual</h3>
+      <div id="stAlertas"></div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Costo</th>
+              <th>Venta</th>
+              <th>Stock</th>
+              <th>Mínimo</th>
+              <th>Ganancia/unidad</th>
+              <th>Editar</th>
+            </tr>
+          </thead>
+          <tbody id="stTabla"></tbody>
+        </table>
+      </div>
+
+      <hr>
+
+      <h3>Reporte mensual</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="stMes"></select>
+        <input id="stAnio" type="number" style="width:90px;">
+        <button onclick="stockCargarReporte()">CONSULTAR</button>
+      </div>
+      <div id="stResumen" style="margin-top:12px;"></div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Unidades</th>
+              <th>Facturación</th>
+              <th>Costo</th>
+              <th>Ganancia</th>
+            </tr>
+          </thead>
+          <tbody id="stReporte"></tbody>
+        </table>
+      </div>
+    </section>
+  `);
+
+  const ahora = new Date();
+  const mes = document.getElementById("stMes");
+  const nombresMeses = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+  ];
+
+  mes.innerHTML = nombresMeses.map((nombre, i) =>
+    `<option value="${i + 1}" ${i === ahora.getMonth() ? "selected" : ""}>${nombre}</option>`
+  ).join("");
+
+  document.getElementById("stAnio").value = ahora.getFullYear();
+
+  stockCargarProductos();
+  stockCargarReporte();
+}
+
+async function stockCargarProductos() {
+  const { data, error } = await db
+    .from("stock_products")
+    .select("*")
+    .eq("active", true)
+    .order("name");
+
+  if (error) {
+    alert("Error al cargar productos: " + error.message);
+    return;
+  }
+
+  const productos = data || [];
+  window.stockProductos = productos;
+
+  const opciones = productos.map(p =>
+    `<option value="${p.id}">${stockEsc(p.name)} (stock: ${p.stock_quantity})</option>`
+  ).join("");
+
+  document.getElementById("stCompraProducto").innerHTML =
+    opciones || `<option value="">No hay productos</option>`;
+
+  document.getElementById("stVentaProducto").innerHTML =
+    opciones || `<option value="">No hay productos</option>`;
+
+  document.getElementById("stTabla").innerHTML = productos.map(p => {
+    const bajo = Number(p.stock_quantity) <= Number(p.minimum_stock);
+
+    return `
+      <tr style="border-top:1px solid #ccc;${bajo ? "background:#fff0f0;" : ""}">
+        <td>${stockEsc(p.name)}</td>
+        <td>${stockDinero(p.cost_price)}</td>
+        <td>${stockDinero(p.sale_price)}</td>
+        <td>${p.stock_quantity} ${bajo ? "⚠️" : ""}</td>
+        <td>${p.minimum_stock}</td>
+        <td>${stockDinero(Number(p.sale_price) - Number(p.cost_price))}</td>
+        <td><button onclick="stockEditarProducto('${p.id}')">Editar</button></td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="7">Todavía no hay productos cargados.</td></tr>`;
+
+  const alertas = productos.filter(p =>
+    Number(p.stock_quantity) <= Number(p.minimum_stock)
+  );
+
+  document.getElementById("stAlertas").innerHTML = alertas.length
+    ? `<p style="color:#b00020;"><strong>⚠️ Productos con stock bajo:</strong> ${
+        alertas.map(p => stockEsc(p.name)).join(", ")
+      }</p>`
+    : `<p>✅ No hay productos por debajo del stock mínimo.</p>`;
+}
+
+async function stockCrearProducto() {
+  const nombre = document.getElementById("stNombre").value.trim();
+  const categoria = document.getElementById("stCategoria").value.trim();
+  const costo = Number(document.getElementById("stCosto").value);
+  const venta = Number(document.getElementById("stVenta").value);
+  const minimo = Number(document.getElementById("stMinimo").value);
+
+  if (!nombre || !Number.isFinite(costo) || costo < 0 ||
+      !Number.isFinite(venta) || venta < 0 ||
+      !Number.isFinite(minimo) || minimo < 0) {
+    alert("Completá el nombre y los valores numéricos correctamente.");
+    return;
+  }
+
+  const { error } = await db.from("stock_products").insert({
+    name: nombre,
+    category: categoria || null,
+    cost_price: costo,
+    sale_price: venta,
+    minimum_stock: minimo,
+    stock_quantity: 0,
+    active: true
+  });
+
+  if (error) {
+    alert("No se pudo guardar el producto: " + error.message);
+    return;
+  }
+
+  alert("Producto guardado. Ahora podés registrar la compra inicial.");
+  document.getElementById("stNombre").value = "";
+  document.getElementById("stCategoria").value = "";
+  document.getElementById("stCosto").value = "";
+  document.getElementById("stVenta").value = "";
+  document.getElementById("stMinimo").value = "";
+
+  stockCargarProductos();
+}
+
+async function stockRegistrarCompra() {
+  const producto = document.getElementById("stCompraProducto").value;
+  const cantidad = Number(document.getElementById("stCompraCantidad").value);
+  const costo = Number(document.getElementById("stCompraCosto").value);
+  const proveedor = document.getElementById("stProveedor").value.trim();
+  const notas = document.getElementById("stNotasCompra").value.trim();
+
+  if (!producto || !Number.isFinite(cantidad) || cantidad <= 0 ||
+      !Number.isFinite(costo) || costo < 0) {
+    alert("Seleccioná un producto e ingresá cantidad y costo válidos.");
+    return;
+  }
+
+  const { error } = await db.rpc("registrar_compra_stock", {
+    p_producto_id: producto,
+    p_cantidad: cantidad,
+    p_costo_unitario: costo,
+    p_proveedor: proveedor || null,
+    p_notas: notas || null
+  });
+
+  if (error) {
+    alert("No se pudo registrar la compra: " + error.message);
+    return;
+  }
+
+  alert("Compra registrada y stock actualizado.");
+  document.getElementById("stCompraCantidad").value = "";
+  document.getElementById("stCompraCosto").value = "";
+  document.getElementById("stProveedor").value = "";
+  document.getElementById("stNotasCompra").value = "";
+
+  stockCargarProductos();
+  stockCargarReporte();
+}
+
+async function stockRegistrarVenta() {
+  const empleado = document.getElementById("stEmpleado").value.trim();
+  const producto = document.getElementById("stVentaProducto").value;
+  const cantidad = Number(document.getElementById("stVentaCantidad").value);
+
+  if (!empleado || !producto || !Number.isFinite(cantidad) || cantidad <= 0) {
+    alert("Completá el empleado, producto y cantidad.");
+    return;
+  }
+
+  const { error } = await db.rpc("registrar_venta_stock", {
+    p_empleado: empleado,
+    p_producto_id: producto,
+    p_cantidad: cantidad
+  });
+
+  if (error) {
+    alert("No se pudo registrar la venta: " + error.message);
+    return;
+  }
+
+  alert("Venta registrada y stock descontado.");
+  document.getElementById("stVentaCantidad").value = "";
+
+  stockCargarProductos();
+  stockCargarReporte();
+}
+
+async function stockEditarProducto(id) {
+  const p = (window.stockProductos || []).find(x => x.id === id);
+  if (!p) return;
+
+  const nombre = prompt("Nombre del producto:", p.name);
+  if (nombre === null) return;
+
+  const categoria = prompt("Categoría:", p.category || "");
+  if (categoria === null) return;
+
+  const costo = prompt("Costo por unidad:", p.cost_price);
+  if (costo === null) return;
+
+  const venta = prompt("Precio de venta:", p.sale_price);
+  if (venta === null) return;
+
+  const minimo = prompt("Stock mínimo:", p.minimum_stock);
+  if (minimo === null) return;
+
+  if (!nombre.trim() || !Number.isFinite(Number(costo)) || Number(costo) < 0 ||
+      !Number.isFinite(Number(venta)) || Number(venta) < 0 ||
+      !Number.isFinite(Number(minimo)) || Number(minimo) < 0) {
+    alert("Revisá los datos ingresados.");
+    return;
+  }
+
+  const { error } = await db.from("stock_products").update({
+    name: nombre.trim(),
+    category: categoria.trim() || null,
+    cost_price: Number(costo),
+    sale_price: Number(venta),
+    minimum_stock: Number(minimo)
+  }).eq("id", id);
+
+  if (error) {
+    alert("No se pudo editar: " + error.message);
+    return;
+  }
+
+  alert("Producto actualizado.");
+  stockCargarProductos();
+}
+
+async function stockCargarReporte() {
+  const anio = Number(document.getElementById("stAnio").value);
+  const mes = Number(document.getElementById("stMes").value);
+
+  if (!anio || !mes) return;
+
+  const [detalle, resumen] = await Promise.all([
+    db.rpc("reporte_stock_mensual", {
+      p_anio: anio,
+      p_mes: mes
+    }),
+    db.rpc("reporte_resumen_stock_mensual", {
+      p_anio: anio,
+      p_mes: mes
+    })
+  ]);
+
+  if (detalle.error) {
+    document.getElementById("stReporte").innerHTML =
+      `<tr><td colspan="5">Error: ${stockEsc(detalle.error.message)}</td></tr>`;
+    return;
+  }
+
+  if (resumen.error) {
+    document.getElementById("stResumen").textContent =
+      "Error al cargar resumen: " + resumen.error.message;
+    return;
+  }
+
+  document.getElementById("stReporte").innerHTML =
+    (detalle.data || []).map(p => `
+      <tr style="border-top:1px solid #ccc;">
+        <td>${stockEsc(p.producto)}</td>
+        <td>${p.unidades_vendidas}</td>
+        <td>${stockDinero(p.facturacion)}</td>
+        <td>${stockDinero(p.costo_total)}</td>
+        <td>${stockDinero(p.ganancia)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="5">No hay ventas registradas este mes.</td></tr>`;
+
+  const r = (resumen.data || [])[0];
+
+  document.getElementById("stResumen").innerHTML = r ? `
+    <p><strong>Facturación:</strong> ${stockDinero(r.facturacion)}</p>
+    <p><strong>Costo de mercadería vendida:</strong> ${stockDinero(r.costo_mercaderia_vendida)}</p>
+    <p><strong>Ganancia bruta:</strong> ${stockDinero(r.ganancia_bruta)}</p>
+    <p><strong>Compras de mercadería:</strong> ${stockDinero(r.compras_mercaderia)}</p>
+  ` : "Todavía no hay movimientos para este mes.";
 }
 
 </script>
