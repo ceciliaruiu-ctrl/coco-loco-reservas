@@ -384,20 +384,20 @@ mensaje.textContent="Reservas encontradas: "+reservasActivas.length;
 const estado=String(f.estado || "").toLowerCase().trim();
 
 if(estado==="pendiente" || estado==="pending"){
-   html+=`
-    <button onclick="confirmarReserva('${f.reserva_id}',true,false)">
-     CONFIRMAR CON SEÑA
-    </button>
-    <button onclick="confirmarReserva('${f.reserva_id}',false,true)">
-     CONFIRMAR SIN SEÑA
-    </button>
-    <button onclick="cancelarReserva('${f.reserva_id}')">
-     CANCELAR
-    </button>
-   `;
-  }else{
-   html+="Sin acciones disponibles";
-  }
+  html+=`<button onclick="confirmarReserva('${f.reserva_id}',true,false)">CONFIRMAR CON SEÑA</button>
+  <button onclick="confirmarReserva('${f.reserva_id}',false,true)">CONFIRMAR SIN SEÑA</button>`;
+}
+
+if(
+  estado==="pendiente" ||
+  estado==="pending" ||
+  estado==="confirmada" ||
+  estado==="confirmed"
+){
+  html+=`<button onclick="cancelarReserva('${f.reserva_id}')">CANCELAR RESERVA</button>`;
+} else {
+  html+="Sin acciones disponibles";
+}
 
   html+="</td></tr>";
  });
