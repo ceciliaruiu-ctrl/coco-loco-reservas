@@ -73,6 +73,47 @@ async function entrar(){
   }
 }
 
+
+function configurarPestanas(){
+ const panel=document.getElementById("panel");
+ if(document.getElementById("pestanasAdmin"))return;
+
+ const contenido=Array.from(panel.children);
+
+ panel.insertAdjacentHTML("afterbegin",`
+  <div id="pestanasAdmin" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+   <button id="btnTurnos" onclick="mostrarPestana('turnos')"
+    style="flex:1;min-width:130px">📅 TURNOS</button>
+   <button id="btnGestion" onclick="mostrarPestana('gestion')"
+    style="flex:1;min-width:130px">📦 GESTIÓN DEL NEGOCIO</button>
+  </div>
+  <div id="contenidoTurnos"></div>
+  <div id="contenidoGestion" hidden></div>
+ `);
+
+ const turnos=document.getElementById("contenidoTurnos");
+
+ contenido.forEach(elemento=>{
+  turnos.appendChild(elemento);
+ });
+
+ mostrarPestana("turnos");
+}
+
+function mostrarPestana(nombre){
+ const turnos=document.getElementById("contenidoTurnos");
+ const gestion=document.getElementById("contenidoGestion");
+
+ turnos.hidden=nombre!=="turnos";
+ gestion.hidden=nombre!=="gestion";
+
+ document.getElementById("btnTurnos").style.background=
+  nombre==="turnos"?"#8be28b":"#354535";
+
+ document.getElementById("btnGestion").style.background=
+  nombre==="gestion"?"#8be28b":"#354535";
+}
+
 async function mostrarPanel(){
  const {data}=await db.auth.getSession();
  if(!data.session)return;
@@ -81,29 +122,36 @@ async function mostrarPanel(){
  const panel=document.getElementById("panel");
  panel.hidden=false;
 
+ configurarPestanas();
+
  if(!document.getElementById("gestionBloqueos")){
-   panel.insertAdjacentHTML("afterbegin", `
+   document.getElementById("contenidoTurnos").insertAdjacentHTML("beforeend", `
      <section id="gestionBloqueos" style="background:#171d1a;padding:20px;border-radius:14px;margin-bottom:24px;color:white">
        <h2>🔒 Bloquear horarios</h2>
        <p>Reservá horarios para uso privado, mantenimiento o turnos fijos.</p>
-
        <label>Fecha</label><br>
        <input type="date" id="fechaBloqueo"><br><br>
-
        <label>Horario</label><br>
        <input type="time" id="horaBloqueo"><br><br>
-
        <label>Motivo</label><br>
        <input type="text" id="motivoBloqueo" placeholder="Ej: Uso privado"><br><br>
-
        <button onclick="bloquearHorario()">Bloquear horario</button>
        <p id="mensajeBloqueo"></p>
-
        <hr>
        <h3>Horarios bloqueados</h3>
        <div id="listaBloqueos">Cargando...</div>
      </section>
    `);
+   agregarSeccionFijos();
+ }
+
+ agregarSeccionClientesFijos();
+ agregarSeccionCaja();
+ agregarSeccionStock();
+ cargarReservas();
+ cargarBloqueos();
+}
+
  agregarSeccionFijos(); 
  }
  agregarSeccionClientesFijos();
