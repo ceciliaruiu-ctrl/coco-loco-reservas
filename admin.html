@@ -368,9 +368,12 @@ async function liberarHorario(fecha,hora){
  cargarBloqueos();
 }
 
-
+let reservasCargadas = [];
+let paginasReservasPorFecha = {};
+const reservasPorDia = 10;
 
 async function cargarReservas(){
+
  const mensaje=document.getElementById("mensaje");
  const resultados=document.getElementById("resultados");
 
@@ -395,71 +398,203 @@ async function cargarReservas(){
   return;
  }
 
- const reservasActivas=data.filter(f=>{
- const estado=String(f.estado || "").toLowerCase().trim();
- return estado!=="cancelada" && estado!=="cancelado" && estado!=="cancelled";
-});
-
-mensaje.textContent="Reservas encontradas: "+reservasActivas.length;
-
- const columnas=Object.keys(data[0]);
- let html="<table><thead><tr>";
-
- columnas.forEach(c=>html+="<th>"+escapar(c)+"</th>");
- html+="<th>ACCIONES</th></tr></thead><tbody>";
- reservasActivas.forEach(f=>{
-   
-  html+="<tr>";
-
-  columnas.forEach(c=>{
-   let valor=f[c];
-   if(valor===null || valor===undefined)valor="";
-   else if(typeof valor==="object")valor=JSON.stringify(valor);
-
-   html+="<td><pre>"+escapar(String(valor))+"</pre></td>";
-  });
-
-  html+="<td>";
-const estado=String(f.estado || "").toLowerCase().trim();
-
-if(estado==="pendiente" || estado==="pending"){
-  html+=`<button onclick="confirmarReserva('${f.reserva_id}',true,false)">CONFIRMAR CON SEÑA</button>
-  <button onclick="confirmarReserva('${f.reserva_id}',false,true)">CONFIRMAR SIN SEÑA</button>`;
-}
-
-if(
-  estado==="pendiente" ||
-  estado==="pending" ||
-  estado==="confirmada" ||
-  estado==="confirmed"
-){
-  html+=`<button onclick="cancelarReserva('${f.reserva_id}')">CANCELAR RESERVA</button>`;
-} else {
-  html+="Sin acciones disponibles";
-}
-
-  html+="</td></tr>";
+ reservasCargadas=data.filter(f=>{
+  const estado=String(f.estado || "").toLowerCase().trim();
+  return estado!=="cancelada" &&
+         estado!=="cancelado" &&
+         estado!=="cancelled";
  });
 
- html+="</tbody></table>";
- resultados.innerHTML=html;
+ paginasReservasPorFecha={};
+
+ mensaje.textContent="Reservas encontradas: "+reservasCargadas.length;
+
+ renderizarReservas();
 }
 
-async function confirmarReserva(id,conSena,sinSena){
- if(!confirm("¿Querés confirmar esta reserva?"))return;
 
- const {error}=await db.rpc("confirmar_reserva",{
-  p_reserva_id:id,
-  p_pago_verificado:conSena,
-  p_sin_sena:sinSena
- });
+function renderizarReservas(){
 
- if(error){
-  alert("No se pudo confirmar: "+error.message);
+ const resultados=document.getElementById("resultados");
+
+ if(reservasCargadas.length===0){
+  resultados.innerHTML="No hay reservas activas.";
   return;
  }
 
- alert("¡Reserva confirmada!");
+ const fechas=[...new Set(
+  reservasCargadas.map(f=>f.fecha)
+ )].sort();
+
+ let html="";
+
+ fechas.forEach(fecha=>{
+
+  const reservasDia=reservasCargadas
+   .filter(f=>f.fecha===fecha)
+   .sort((a,b)=>{
+    const horaA=Array.isArray(a.horarios)?a.horarios[0]:"";
+    const horaB=Array.isArray(b.horarios)?b.horarios[0]:"";
+    return String(horaA).localeCompare(String(horaB));
+   });
+
+  const totalPaginas=Math.ceil(
+   reservasDia.length/reservasPorDia
+  );
+
+  const pagina=paginasReservasPorFecha[fecha] || 1;
+
+  const inicio=(pagina-1)*reservasPorDia;
+
+  const reservasPagina=reservasDia.slice(
+   inicio,
+   inicio+reservasPorDia
+  );
+
+  const fechaMostrar=fecha.split("-").reverse().join("/");
+
+  html+=`
+   <div style="margin-top:30px">
+    <h2 style="color:#75d77b;font-size:23px">
+     ${escapar(fechaMostrar)}
+    </h2>
+    <p style="color:#ccc">
+     ${reservasDia.length} reservas
+    </p>
+   </div>
+  `;
+
+  const columnas=Object.keys(reservasCargadas[0])
+   .filter(c=>
+    !["reserva_id","fecha","horarios","cliente"].includes(c)
+   );
+
+  html+=`
+   <div style="overflow-x:auto">
+   <table>
+    <thead>
+     <tr>
+      <th style="font-size:18px">HORARIO</th>
+      <th style="font-size:18px">CLIENTE</th>
+  `;
+
+  columnas.forEach(c=>{
+   html+="<th>"+escapar(c)+"</th>";
+  });
+
+  html+="<th>ACCIONES</th></tr></thead><tbody>";
+
+  reservasPagina.forEach(f=>{
+
+   html+="<tr>";
+
+   let horario=Array.isArray(f.horarios)
+    ? f.horarios.join(", ")
+    : String(f.horarios || "");
+
+   html+=`
+    <td>
+     <strong style="font-size:20px;color:#8ee695">
+      ${escapar(horario)}
+     </strong>
+    </td>
+    <td>
+     <strong style="font-size:18px">
+      ${escapar(String(f.cliente || ""))}
+     </strong>
+    </td>
+   `;
+
+   columnas.forEach(c=>{
+
+    let valor=f[c];
+
+    if(valor===null || valor===undefined)valor="";
+    else if(typeof valor==="object")valor=JSON.stringify(valor);
+
+    html+="<td><pre>"+escapar(String(valor))+"</pre></td>";
+   });
+
+   html+="<td>";
+
+   const estado=String(f.estado || "").toLowerCase().trim();
+
+   if(estado==="pendiente" || estado==="pending"){
+    html+=`
+     <button onclick="confirmarReserva('${f.reserva_id}',true,false)">
+      CONFIRMAR CON SEÑA
+     </button>
+     <button onclick="confirmarReserva('${f.reserva_id}',false,true)">
+      CONFIRMAR SIN SEÑA
+     </button>
+    `;
+   }
+
+   if(
+    estado==="pendiente" ||
+    estado==="pending" ||
+    estado==="confirmada" ||
+    estado==="confirmed"
+   ){
+    html+=`
+     <button onclick="cancelarReserva('${f.reserva_id}')">
+      CANCELAR RESERVA
+     </button>
+    `;
+   }else{
+    html+="Sin acciones disponibles";
+   }
+
+   html+="</td></tr>";
+  });
+
+  html+="</tbody></table></div>";
+
+  if(totalPaginas>1){
+
+   html+=`
+    <div style="display:flex;justify-content:center;align-items:center;gap:15px;margin:18px 0">
+     <button onclick="cambiarPaginaReservas('${fecha}',-1)"
+      ${pagina===1?"disabled":""}>
+      ANTERIORES
+     </button>
+
+     <span>Página ${pagina} de ${totalPaginas}</span>
+
+     <button onclick="cambiarPaginaReservas('${fecha}',1)"
+      ${pagina===totalPaginas?"disabled":""}>
+      SIGUIENTES
+     </button>
+    </div>
+   `;
+  }
+
+ });
+
+ resultados.innerHTML=html;
+}
+
+
+function cambiarPaginaReservas(fecha,cambio){
+
+ const total=reservasCargadas.filter(
+  f=>f.fecha===fecha
+ ).length;
+
+ const maximo=Math.ceil(total/reservasPorDia);
+
+ const actual=paginasReservasPorFecha[fecha] || 1;
+
+ paginasReservasPorFecha[fecha]=Math.max(
+  1,
+  Math.min(maximo,actual+cambio)
+ );
+
+ renderizarReservas();
+}
+
+
+ 
  cargarReservas();
 }
 
