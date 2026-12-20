@@ -595,8 +595,25 @@ function cambiarPaginaReservas(fecha,cambio){
 
 
  
- cargarReservas();
+function cambiarPaginaReservas(fecha,cambio){
+
+ const total=reservasCargadas.filter(
+  f=>f.fecha===fecha
+ ).length;
+
+ const maximo=Math.ceil(total/reservasPorDia);
+
+ const actual=paginasReservasPorFecha[fecha] || 1;
+
+ paginasReservasPorFecha[fecha]=Math.max(
+  1,
+  Math.min(maximo,actual+cambio)
+ );
+
+ renderizarReservas();
 }
+
+async function cancelarReserva(id){
 
 async function cancelarReserva(id){
  if(!confirm("¿Seguro que querés cancelar esta reserva?"))return;
