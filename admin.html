@@ -613,7 +613,6 @@ function cambiarPaginaReservas(fecha,cambio){
  renderizarReservas();
 }
 
-async function cancelarReserva(id){
 
 async function cancelarReserva(id){
  if(!confirm("¿Seguro que querés cancelar esta reserva?"))return;
@@ -630,7 +629,6 @@ async function cancelarReserva(id){
  alert("Reserva cancelada correctamente.");
  cargarReservas();
 }
-
 
 function escapar(s){
  return String(s).replace(/[&<>"']/g,c=>({
