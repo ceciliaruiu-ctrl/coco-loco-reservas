@@ -614,6 +614,27 @@ function cambiarPaginaReservas(fecha,cambio){
 }
 
 
+async function confirmarReserva(id, pagoVerificado, sinSena){
+
+ if(!confirm(pagoVerificado
+   ? "¿Confirmar la reserva con seña verificada de $5.000?"
+   : "¿Confirmar la reserva SIN seña?")) return;
+
+ const {error}=await db.rpc("confirmar_reserva",{
+  p_reserva_id:id,
+  p_pago_verificado:pagoVerificado,
+  p_sin_sena:sinSena
+ });
+
+ if(error){
+  alert("No se pudo confirmar la reserva: "+error.message);
+  return;
+ }
+
+ alert("¡Reserva confirmada correctamente!");
+ await cargarReservas();
+}
+
 async function cancelarReserva(id){
  if(!confirm("¿Seguro que querés cancelar esta reserva?"))return;
 
