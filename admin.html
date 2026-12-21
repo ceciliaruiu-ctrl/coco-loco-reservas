@@ -573,27 +573,6 @@ function renderizarReservas(){
 
  resultados.innerHTML=html;
 }
-
-
-function cambiarPaginaReservas(fecha,cambio){
-
- const total=reservasCargadas.filter(
-  f=>f.fecha===fecha
- ).length;
-
- const maximo=Math.ceil(total/reservasPorDia);
-
- const actual=paginasReservasPorFecha[fecha] || 1;
-
- paginasReservasPorFecha[fecha]=Math.max(
-  1,
-  Math.min(maximo,actual+cambio)
- );
-
- renderizarReservas();
-}
-
-
  
 function cambiarPaginaReservas(fecha,cambio){
 
