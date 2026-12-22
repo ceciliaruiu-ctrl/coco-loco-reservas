@@ -372,6 +372,13 @@ let reservasCargadas = [];
 let paginasReservasPorFecha = {};
 const reservasPorDia = 10;
 
+
+function fechaLocalISO(){
+ const ahora=new Date();
+ const offset=ahora.getTimezoneOffset()*60000;
+ return new Date(ahora.getTime()-offset).toISOString().slice(0,10);
+}
+
 async function cargarReservas(){
 
  const mensaje=document.getElementById("mensaje");
@@ -380,7 +387,7 @@ async function cargarReservas(){
  mensaje.textContent="Buscando reservas...";
  resultados.innerHTML="";
 
- const desde=document.getElementById("desde").value || null;
+ const desde=document.getElementById("desde").value || fechaLocalISO();
  const hasta=document.getElementById("hasta").value || null;
 
  const {data,error}=await db.rpc("listar_reservas",{
@@ -393,12 +400,7 @@ async function cargarReservas(){
   return;
  }
 
- if(!data || data.length===0){
-  mensaje.textContent="No hay reservas para mostrar en ese período.";
-  return;
- }
-
- reservasCargadas=data.filter(f=>{
+ reservasCargadas=(data || []).filter(f=>{
   const estado=String(f.estado || "").toLowerCase().trim();
   return estado!=="cancelada" &&
          estado!=="cancelado" &&
